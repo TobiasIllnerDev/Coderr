@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
+from django.db import transaction
+from auth_app.models import UserProfile
 
 
 class RegistrationSerializer(serializers.ModelSerializer):
@@ -25,3 +27,12 @@ class RegistrationSerializer(serializers.ModelSerializer):
                 "repeated_password": "Passwords do not match."
             })
         return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        """Create a user and their profile together."""
+        validated_data.pop("repeated_password")
+        user_type = validated_data.pop("type")
+        user = get_user_model().objects.create_user(**validated_data)
+        UserProfile.objects.create(user=user, type=user_type)
+        return user
