@@ -1,0 +1,51 @@
+from auth_app.api.serializers import RegistrationSerializer
+from rest_framework import status
+from rest_framework.test import APITestCase
+
+
+class RegistrationTests(APITestCase):
+    """Test the registration endpoint."""
+
+    def test_customer_registration_returns_201(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+
+        response = self.client.post(
+            "/api/registration/", payload, format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+
+
+class RegistrationSerializerTests(APITestCase):
+    """Test registration data validation."""
+
+    def test_rejects_mismatched_passwords(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "DifferentPassword!937",
+            "type": "customer",
+        }
+        serializer = RegistrationSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("repeated_password", serializer.errors)
+
+    def test_accepts_matching_passwords(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+        serializer = RegistrationSerializer(data=payload)
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
