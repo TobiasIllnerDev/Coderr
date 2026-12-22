@@ -1,3 +1,4 @@
+from rest_framework.authtoken.models import Token
 from django.contrib.auth import get_user_model
 from auth_app.api.serializers import RegistrationSerializer
 from rest_framework import status
@@ -31,6 +32,8 @@ class RegistrationTests(APITestCase):
         self.assertEqual(response.data["user_id"], user.pk)
         self.assertIsInstance(response.data["token"], str)
         self.assertTrue(response.data["token"])
+        token = Token.objects.get(user=user)
+        self.assertEqual(response.data["token"], token.key)
 
 
 class RegistrationSerializerTests(APITestCase):
@@ -77,3 +80,33 @@ class RegistrationSerializerTests(APITestCase):
         self.assertTrue(stored_user.check_password(payload["password"]))
         self.assertNotEqual(stored_user.password, payload["password"])
         self.assertEqual(stored_user.profile.type, payload["type"])
+
+    def test_registration_rejects_mismatched_passwords(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "DifferentPassword!937",
+            "type": "customer",
+        }
+        response = self.client.post(
+            "/api/registration/", payload, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("repeated_password", response.data)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_business_registration_creates_business_profile(self):
+        payload = {
+            "username": "testbusiness",
+            "email": "business@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "business",
+        }
+        response = self.client.post(
+            "/api/registration/", payload, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        user = get_user_model().objects.get(pk=response.data["user_id"])
+        self.assertEqual(user.profile.type, "business")
