@@ -21,6 +21,16 @@ class RegistrationTests(APITestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(
+            set(response.data),
+            {"token", "username", "email", "user_id"},
+        )
+        self.assertEqual(response.data["username"], payload["username"])
+        self.assertEqual(response.data["email"], payload["email"])
+        user = get_user_model().objects.get(username=payload["username"])
+        self.assertEqual(response.data["user_id"], user.pk)
+        self.assertIsInstance(response.data["token"], str)
+        self.assertTrue(response.data["token"])
 
 
 class RegistrationSerializerTests(APITestCase):
