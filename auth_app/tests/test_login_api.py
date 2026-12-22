@@ -44,3 +44,50 @@ class LoginTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertNotIn("token", response.data)
         self.assertFalse(Token.objects.exists())
+
+    def test_login_rejects_unknown_username(self):
+        payload = {
+            "username": "unknownuser",
+            "password": "SecureTestPassword!482",
+        }
+        response = self.client.post("/api/login/", payload, format="json")
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertNotIn("token", response.data)
+        self.assertFalse(Token.objects.exists())
+
+    def test_login_rejects_missing_or_blank_credentials(self):
+        payload = {
+            "username": "testcustomer",
+            "password": "SecureTestPassword!482",
+        }
+        for field in payload:
+            for value in [None, ""]:
+                with self.subTest(field=field, value=value):
+                    data = payload.copy()
+                    data.pop(field)
+                    if value is not None:
+                        data[field] = value
+                    response = self.client.post(
+                        "/api/login/", data, format="json"
+                    )
+                    self.assertEqual(
+                        response.status_code, status.HTTP_400_BAD_REQUEST
+                    )
+                    self.assertIn(field, response.data)
+                    self.assertFalse(Token.objects.exists())
+
+    def test_login_reuses_existing_token(self):
+        user = get_user_model().objects.create_user(
+            username="testcustomer",
+            password="SecureTestPassword!482",
+        )
+        token = Token.objects.create(user=user)
+        payload = {
+            "username": "testcustomer",
+            "password": "SecureTestPassword!482",
+        }
+        response = self.client.post("/api/login/", payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["token"], token.key)
+        self.assertEqual(Token.objects.count(), 1)
