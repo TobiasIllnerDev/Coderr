@@ -110,3 +110,56 @@ class RegistrationSerializerTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         user = get_user_model().objects.get(pk=response.data["user_id"])
         self.assertEqual(user.profile.type, "business")
+
+    def test_registration_rejects_duplicate_username(self):
+        get_user_model().objects.create_user(
+            username="existinguser", password="ExistingPassword!482"
+        )
+        payload = {
+            "username": "existinguser",
+            "email": "new@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+        response = self.client.post(
+            "/api/registration/", payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("username", response.data)
+        self.assertEqual(get_user_model().objects.count(), 1)
+
+    def test_registration_rejects_invalid_user_type(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "admin",
+        }
+        response = self.client.post(
+            "/api/registration/", payload, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("type", response.data)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_registration_rejects_missing_required_fields(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+        for field in payload:
+            with self.subTest(field=field):
+                incomplete_payload = payload.copy()
+                incomplete_payload.pop(field)
+                response = self.client.post(
+                    "/api/registration/", incomplete_payload, format="json"
+                )
+                self.assertEqual(
+                    response.status_code, status.HTTP_400_BAD_REQUEST
+                )
+                self.assertIn(field, response.data)
+                self.assertFalse(get_user_model().objects.exists())
