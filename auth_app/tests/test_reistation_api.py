@@ -1,7 +1,6 @@
-from rest_framework.authtoken.models import Token
 from django.contrib.auth import get_user_model
-from auth_app.api.serializers import RegistrationSerializer
 from rest_framework import status
+from rest_framework.authtoken.models import Token
 from rest_framework.test import APITestCase
 
 
@@ -34,52 +33,6 @@ class RegistrationTests(APITestCase):
         self.assertTrue(response.data["token"])
         token = Token.objects.get(user=user)
         self.assertEqual(response.data["token"], token.key)
-
-
-class RegistrationSerializerTests(APITestCase):
-    """Test registration data validation."""
-
-    def test_rejects_mismatched_passwords(self):
-        payload = {
-            "username": "testcustomer",
-            "email": "customer@example.com",
-            "password": "SecureTestPassword!482",
-            "repeated_password": "DifferentPassword!937",
-            "type": "customer",
-        }
-        serializer = RegistrationSerializer(data=payload)
-
-        self.assertFalse(serializer.is_valid())
-        self.assertIn("repeated_password", serializer.errors)
-
-    def test_accepts_matching_passwords(self):
-        payload = {
-            "username": "testcustomer",
-            "email": "customer@example.com",
-            "password": "SecureTestPassword!482",
-            "repeated_password": "SecureTestPassword!482",
-            "type": "customer",
-        }
-        serializer = RegistrationSerializer(data=payload)
-
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-
-    def test_creates_user_with_hashed_password(self):
-        payload = {
-            "username": "testcustomer",
-            "email": "customer@example.com",
-            "password": "SecureTestPassword!482",
-            "repeated_password": "SecureTestPassword!482",
-            "type": "customer",
-        }
-        serializer = RegistrationSerializer(data=payload)
-        serializer.is_valid(raise_exception=True)
-        user = serializer.save()
-        stored_user = get_user_model().objects.get(pk=user.pk)
-        self.assertEqual(stored_user.username, payload["username"])
-        self.assertTrue(stored_user.check_password(payload["password"]))
-        self.assertNotEqual(stored_user.password, payload["password"])
-        self.assertEqual(stored_user.profile.type, payload["type"])
 
     def test_registration_rejects_mismatched_passwords(self):
         payload = {
@@ -157,6 +110,40 @@ class RegistrationSerializerTests(APITestCase):
                 incomplete_payload.pop(field)
                 response = self.client.post(
                     "/api/registration/", incomplete_payload, format="json"
+                )
+                self.assertEqual(
+                    response.status_code, status.HTTP_400_BAD_REQUEST
+                )
+                self.assertIn(field, response.data)
+                self.assertFalse(get_user_model().objects.exists())
+
+    def test_registration_rejects_invalid_email(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "keine-email",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+        response = self.client.post(
+            "/api/registration/", payload, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("email", response.data)
+        self.assertFalse(get_user_model().objects.exists())
+
+    def test_registration_rejects_blank_required_fields(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+        for field in payload:
+            with self.subTest(field=field):
+                response = self.client.post(
+                    "/api/registration/", {**payload, field: ""}, format="json"
                 )
                 self.assertEqual(
                     response.status_code, status.HTTP_400_BAD_REQUEST

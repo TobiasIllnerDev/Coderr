@@ -1,0 +1,50 @@
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+from auth_app.api.serializers import RegistrationSerializer
+
+
+class RegistrationSerializerTests(APITestCase):
+    """Test registration data validation."""
+
+    def test_rejects_mismatched_passwords(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "DifferentPassword!937",
+            "type": "customer",
+        }
+        serializer = RegistrationSerializer(data=payload)
+
+        self.assertFalse(serializer.is_valid())
+        self.assertIn("repeated_password", serializer.errors)
+
+    def test_accepts_matching_passwords(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+        serializer = RegistrationSerializer(data=payload)
+
+        self.assertTrue(serializer.is_valid(), serializer.errors)
+
+    def test_creates_user_with_hashed_password(self):
+        payload = {
+            "username": "testcustomer",
+            "email": "customer@example.com",
+            "password": "SecureTestPassword!482",
+            "repeated_password": "SecureTestPassword!482",
+            "type": "customer",
+        }
+        serializer = RegistrationSerializer(data=payload)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+        stored_user = get_user_model().objects.get(pk=user.pk)
+        self.assertEqual(stored_user.username, payload["username"])
+        self.assertTrue(stored_user.check_password(payload["password"]))
+        self.assertNotEqual(stored_user.password, payload["password"])
+        self.assertEqual(stored_user.profile.type, payload["type"])
